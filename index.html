@@ -15,21 +15,25 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <h2>Phat's Dream Chess Game</h2>
+    <div class="game-box">
+      <h2>Phat's Dream Chess Game</h2>
 
-    <div class="status-container">
-      <span id="status">Đang tải Stockfish...</span>
+      <div class="status-container">
+        <span id="status">Đang tải Stockfish...</span>
+      </div>
+
+      <div id="board"></div>
+
+      <div class="btn-bar">
+        <button class="play-again">🔄Play Again</button>
+        <button class="flip-board">🔃Flip Board</button>
+        <button class="share-pgn">📋Share PGN</button>
+        <button class="undo-btn">↩️Undo Move</button>
+        <button class="show-hint">💡Hint</button>
+      </div>
+
+      <div class="pgn-bar"></div>
     </div>
-
-    <div id="board"></div>
-
-    <div class="btn-bar">
-      <button class="play-again">🔄 Chơi lại</button>
-      <button class="flip-board">🔃 Lật bàn</button>
-      <button class="share-pgn">📋 Xem PGN</button>
-    </div>
-
-    <div class="pgn-bar"></div>
 
     <!-- Dependencies -->
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>

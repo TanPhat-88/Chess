@@ -1,4 +1,5 @@
 const game = new Chess();
+const moveAudio = new Audio("audio/move.mp3");
 const $status = $("#status");
 
 const STOCKFISH_CDN =
@@ -8,7 +9,9 @@ let stockfish = null;
 let isBotThinking = false;
 let botLevel = 10;
 let playerColor = "w"; // 'w' nếu người chơi cầm Trắng, 'b' nếu cầm Đen
-
+let hintLimit = 3;
+let undoLimit = 3;
+let isHint = false;
 const initStockfish = () => {
   try {
     const workerCode = `importScripts('${STOCKFISH_CDN}');`;
@@ -34,20 +37,23 @@ const initStockfish = () => {
       if (line.startsWith("bestmove")) {
         // Nếu Bot vừa hủy nước đi do người chơi bấm "Chơi lại", bỏ qua nước đi này
         if (!isBotThinking) return;
-
         isBotThinking = false;
         const parts = line.split(" ");
         const bestmove = parts[1];
-
         if (!bestmove || bestmove === "(none)") {
           updateStatus();
           return;
         }
-
         const from = bestmove.substring(0, 2);
         const to = bestmove.substring(2, 4);
         const promotion = bestmove.length > 4 ? bestmove[4] : "q";
-
+        if (isHint) {
+          isHint = false;
+          if (bestmove && bestmove != "(none)") hightlightSquare(from, to);
+          else updateStatus();
+          isBotThinking = false;
+          return;
+        }
         game.move({ from, to, promotion });
         board.position(game.fen());
         updateStatus();
@@ -58,6 +64,14 @@ const initStockfish = () => {
   }
 };
 
+// To mau hinted square
+const hightlightSquare = (from, to) => {
+  $("#board .square-55d63").removeClass("hint-square");
+  $(`#board .square-${from}`).addClass("hint-square");
+  $(`#board .square-${to}`).addClass("hint-square");
+};
+
+// Kiem tra nuoc di cua bot
 const checkBotTurn = () => {
   if (game.game_over() || isBotThinking) return;
 
@@ -74,6 +88,7 @@ const checkBotTurn = () => {
 // GAMEPLAY EVENT HANDLERS
 // ---------------------------------------------------------------
 const onDragStart = (source, piece) => {
+  $("#board .square-55d63").removeClass("hint-square");
   if (game.game_over() || isBotThinking) return false;
 
   // CHỈ cho phép kéo quân cờ thuộc về Màu của Người Chơi
@@ -101,6 +116,10 @@ const onDrop = (source, target) => {
   }
 };
 
+const onSnapEnd = () => {
+  board.position(game.fen, false);
+  moveAudio.play();
+};
 const updateStatus = () => {
   if (isBotThinking) return;
 
@@ -124,10 +143,10 @@ const updateStatus = () => {
 let board = Chessboard("board", {
   draggable: true,
   position: "start",
-  pieceTheme: "https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png",
+  pieceTheme: "img/chesspieces/ocean/{piece}.png",
   onDragStart,
   onDrop,
-  onSnapEnd: () => board.position(game.fen(), false),
+  onSnapEnd,
 });
 
 initStockfish();
@@ -140,6 +159,8 @@ document.querySelector(".play-again").addEventListener("click", () => {
   board.start();
   updateStatus();
   checkBotTurn();
+  undo.disabled = false;
+  hint.disabled = false;
 });
 
 document.querySelector(".flip-board").addEventListener("click", () => {
@@ -154,4 +175,26 @@ document.querySelector(".share-pgn").addEventListener("click", () => {
 
   document.querySelector(".pgn-bar").innerText =
     "📋Copy the following PGN: \n" + pgn;
+});
+const undo = document.querySelector(".undo-btn");
+undo.addEventListener("click", () => {
+  game.undo();
+  game.undo();
+  board.position(game.fen());
+  undoLimit--;
+  if (undoLimit === 0) {
+    undo.disabled = true;
+  }
+});
+
+const hint = document.querySelector(".show-hint");
+hint.addEventListener("click", () => {
+  if (game.game_over() || isBotThinking || game.turn() !== "w") return;
+  isHint = true;
+  isBotThinking = true;
+  stockfish.postMessage("position fen " + game.fen());
+  stockfish.postMessage("go movetime 1000");
+
+  hintLimit--;
+  if (hintLimit === 0) hint.disabled = true;
 });
