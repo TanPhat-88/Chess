@@ -1,26 +1,42 @@
-<html lang="en">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Chess Game By Phat</title>
-    <link rel="stylesheet" href="css/chessboard-1.0.0.css" />
+    <!--
+      Lưu ý: chessboard-1.0.0.css phải được host cùng thư mục.
+      Tải về tại: https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css
+      hoặc dùng CDN dưới đây:
+    -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css"
+    />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <h2>Phat's Dream Chess Game</h2>
+
     <div class="status-container">
-      <span id="status" style="font-weight: bold">Status:</span>
+      <span id="status">Đang tải Stockfish...</span>
     </div>
+
     <div id="board"></div>
+
     <div class="btn-bar">
-      <button class="play-again">Play Again</button>
-      <button class="flip-board">Flip Board</button>
-      <button class="share-pgn">Share PGN</button>
+      <button class="play-again">🔄 Chơi lại</button>
+      <button class="flip-board">🔃 Lật bàn</button>
+      <button class="share-pgn">📋 Xem PGN</button>
     </div>
+
     <div class="pgn-bar"></div>
+
+    <!-- Dependencies -->
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
+    <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+    <!-- Game Logic -->
     <script src="script.js"></script>
   </body>
 </html>

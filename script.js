@@ -1,53 +1,85 @@
 const game = new Chess();
 const $status = $("#status");
 
-// 1. CẤU HÌNH STOCKFISH ENGINE
-const stockfish = new Worker("stockfish.js");
+const STOCKFISH_CDN =
+  "https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js";
+
+let stockfish = null;
+let isBotThinking = false;
 let botLevel = 10;
+let playerColor = "w"; // 'w' nếu người chơi cầm Trắng, 'b' nếu cầm Đen
 
-stockfish.postMessage("uci");
-stockfish.postMessage(`setoption name Skill Level value ${botLevel}`);
+const initStockfish = () => {
+  try {
+    const workerCode = `importScripts('${STOCKFISH_CDN}');`;
+    const blob = new Blob([workerCode], { type: "application/javascript" });
+    const workerUrl = URL.createObjectURL(blob);
 
-// Lắng nghe câu trả lời từ Stockfish
-stockfish.onmessage = (event) => {
-  const line = event.data;
+    stockfish = new Worker(workerUrl);
+    URL.revokeObjectURL(workerUrl);
 
-  if (line.startsWith("bestmove")) {
-    const bestmove = line.split(" ")[1];
-    if (!bestmove || bestmove === "(none)") return; // Tránh lỗi nếu game kết thúc
+    stockfish.postMessage("uci");
+    stockfish.postMessage(`setoption name Skill Level value ${botLevel}`);
+    stockfish.postMessage("isready");
 
-    const from = bestmove.substring(0, 2);
-    const to = bestmove.substring(2, 4);
-    const promotion = bestmove.length > 4 ? bestmove.substring(4, 5) : "q";
+    stockfish.onmessage = (event) => {
+      const line = event.data;
+      console.log(line);
+      if (line === "readyok") {
+        console.log("✅ Stockfish sẵn sàng!");
+        updateStatus();
+        checkBotTurn();
+      }
 
-    game.move({
-      from: from,
-      to: to,
-      promotion: promotion,
-    });
+      if (line.startsWith("bestmove")) {
+        // Nếu Bot vừa hủy nước đi do người chơi bấm "Chơi lại", bỏ qua nước đi này
+        if (!isBotThinking) return;
 
-    board.position(game.fen());
-    updateStatus();
+        isBotThinking = false;
+        const parts = line.split(" ");
+        const bestmove = parts[1];
+
+        if (!bestmove || bestmove === "(none)") {
+          updateStatus();
+          return;
+        }
+
+        const from = bestmove.substring(0, 2);
+        const to = bestmove.substring(2, 4);
+        const promotion = bestmove.length > 4 ? bestmove[4] : "q";
+
+        game.move({ from, to, promotion });
+        board.position(game.fen());
+        updateStatus();
+      }
+    };
+  } catch (err) {
+    console.error("Lỗi khởi tạo Engine:", err);
   }
 };
 
-// Hàm yêu cầu Bot tính toán nước đi
-const makeBotMove = () => {
-  stockfish.postMessage("position fen " + game.fen());
-  stockfish.postMessage("go movetime 1000");
+const checkBotTurn = () => {
+  if (game.game_over() || isBotThinking) return;
+
+  // Nếu đến lượt Bot đi (khác màu với Người chơi)
+  if (game.turn() !== playerColor) {
+    isBotThinking = true;
+    $status.html("🤖 Stockfish đang suy nghĩ...");
+    stockfish.postMessage("position fen " + game.fen());
+    stockfish.postMessage("go movetime 1000");
+  }
 };
 
-// 2. CÁC HÀM XỬ LÝ GAME
-const onDragStart = (source, piece, position, orientation) => {
-  if (game.game_over()) return false;
+// ---------------------------------------------------------------
+// GAMEPLAY EVENT HANDLERS
+// ---------------------------------------------------------------
+const onDragStart = (source, piece) => {
+  if (game.game_over() || isBotThinking) return false;
 
-  // Chỉ cho nhấc quân cờ tương ứng với lượt đi (Đã sửa lỗi -1)
-  if (
-    (game.turn() === "w" && piece.search(/^b/) !== -1) ||
-    (game.turn() === "b" && piece.search(/^w/) !== -1)
-  ) {
-    return false;
-  }
+  // CHỈ cho phép kéo quân cờ thuộc về Màu của Người Chơi
+  if (game.turn() !== playerColor) return false;
+  if (playerColor === "w" && piece.startsWith("b")) return false;
+  if (playerColor === "b" && piece.startsWith("w")) return false;
 };
 
 const onDrop = (source, target) => {
@@ -60,65 +92,66 @@ const onDrop = (source, target) => {
   if (move === null) return "snapback";
 
   updateStatus();
+  // Cập nhật bàn cờ UI ngay lập tức
+  board.position(game.fen(), false);
 
-  // Nếu người chơi đi xong và chưa kết thúc game -> Gọi Bot
-  if (!game.game_over() && game.turn() === "b") {
-    window.setTimeout(makeBotMove, 250);
+  // Kích hoạt lượt đi của Bot nếu game chưa thúc
+  if (!game.game_over()) {
+    window.setTimeout(checkBotTurn, 250);
   }
-};
-
-const onSnapEnd = () => {
-  board.position(game.fen());
 };
 
 const updateStatus = () => {
-  const turnColor = game.turn() === "w" ? "White" : "Black";
-  const winnerColor = game.turn() === "w" ? "Black" : "White";
+  if (isBotThinking) return;
+
+  const turnColor = game.turn() === "w" ? "Trắng" : "Đen";
+  const winnerColor = game.turn() === "w" ? "Đen" : "Trắng";
 
   if (game.in_checkmate()) {
-    $status.html(`Game Over: ${winnerColor} won by Checkmate!`);
+    $status.html(`🏆 Game Over: ${winnerColor} won by Checkmate!`);
   } else if (game.in_draw()) {
-    $status.html(`Game Over: Draw!`);
+    $status.html(`🤝 Game Over: Draw`);
   } else {
-    let statusText = `${turnColor}'s turn`;
-    if (game.in_check()) {
-      statusText += ` (Check!)`;
-    }
-    $status.html(statusText);
+    let text = `Turn of ${turnColor}`;
+    if (game.in_check()) text += " — ♔ Check!";
+    $status.html(text);
   }
 };
 
-// 3. KHỞI TẠO BÀN CỜ
-const config = {
+// ---------------------------------------------------------------
+// KHỞI TẠO BÀN CỜ & BẮT SỰ KIỆN NÚT
+// ---------------------------------------------------------------
+let board = Chessboard("board", {
   draggable: true,
   position: "start",
   pieceTheme: "https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png",
-  onDragStart: onDragStart,
-  onDrop: onDrop,
-  onSnapEnd: onSnapEnd,
-};
+  onDragStart,
+  onDrop,
+  onSnapEnd: () => board.position(game.fen(), false),
+});
 
-let board = Chessboard("board", config);
-updateStatus();
+initStockfish();
 
-// 4. BẮT SỰ KIỆN NÚT BẤM
 document.querySelector(".play-again").addEventListener("click", () => {
-  stockfish.postMessage("stop"); // Dừng bot nếu đang suy nghĩ
+  isBotThinking = false;
+  if (stockfish) stockfish.postMessage("stop");
+
   game.reset();
   board.start();
   updateStatus();
-
-  const myPGN = document.querySelector(".pgn-bar");
-  if (myPGN) myPGN.innerText = "";
+  checkBotTurn();
 });
 
-document
-  .querySelector(".flip-board")
-  .addEventListener("click", () => board.flip());
+document.querySelector(".flip-board").addEventListener("click", () => {
+  board.flip();
+  // Đổi phe người chơi khi lật bàn
+  playerColor = playerColor === "w" ? "b" : "w";
+  checkBotTurn();
+});
 
 document.querySelector(".share-pgn").addEventListener("click", () => {
   const pgn = game.pgn();
-  const myPGN = document.querySelector(".pgn-bar");
-  myPGN.innerText =
-    "Please copy the following PGN: \n" + (pgn || "No moves yet!");
+
+  document.querySelector(".pgn-bar").innerText =
+    "📋Copy the following PGN: \n" + pgn;
 });
